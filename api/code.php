@@ -181,6 +181,10 @@ function buildLeadPushRequest(array $lead, string $college_id, ?array $colleague
     $url = $colleague['api_endpoint'] ?? '';
     $headers = ['Content-Type: application/json'];
 
+    if (is_pcu_college_id($collegeId)) {
+        $payload = pcu_build_lead_payload($lead);
+    }
+
     switch ($collegeId) {
         case 'IBI':
             $url = 'https://api.nopaperforms.com/dataporting/578/career_mantra';
@@ -311,12 +315,21 @@ function executeParallelLeadPushes(array $jobs, int $parallelLimit = 12): array
             $response = curl_multi_getcontent($handle);
             $httpCode = (int) curl_getinfo($handle, CURLINFO_HTTP_CODE);
             $curlError = curl_error($handle);
+            $responseText = $curlError !== '' ? $curlError : (is_string($response) ? $response : '');
+            $success = $response !== false && $curlError === '' && $httpCode >= 200 && $httpCode < 300;
+
+            if (is_pcu_college_id((string) ($entry['job']['college_id'] ?? ''))) {
+                $requestPayload = json_decode((string) ($entry['job']['request']['payload'] ?? ''), true);
+                if (is_array($requestPayload)) {
+                    pcu_append_response_debug_log($requestPayload, $httpCode, $responseText, $success);
+                }
+            }
 
             $results[] = [
                 'job' => $entry['job'],
-                'success' => $response !== false && $curlError === '' && $httpCode >= 200 && $httpCode < 300,
+                'success' => $success,
                 'http_code' => $httpCode,
-                'response' => $curlError !== '' ? $curlError : (is_string($response) ? $response : ''),
+                'response' => $responseText,
             ];
 
             curl_multi_remove_handle($multiHandle, $handle);
@@ -444,6 +457,15 @@ function pushLeadToAPI(array $lead, string $college_id, ?array $colleague = null
     $httpCode = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
     $curlError = curl_error($curl);
     curl_close($curl);
+
+    if (is_pcu_college_id($college_id)) {
+        $requestPayload = json_decode((string) ($request['payload'] ?? ''), true);
+        if (is_array($requestPayload)) {
+            $responseText = $curlError !== '' ? $curlError : (is_string($response) ? $response : '');
+            $success = $response !== false && $curlError === '' && $httpCode >= 200 && $httpCode < 300;
+            pcu_append_response_debug_log($requestPayload, $httpCode, $responseText, $success);
+        }
+    }
 
     if ($response === false || $curlError !== '') {
         return [

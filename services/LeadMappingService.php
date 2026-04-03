@@ -1076,6 +1076,15 @@ final class LeadMappingService
         $curlError = curl_error($curl);
         curl_close($curl);
 
+        if (\is_pcu_college_id((string) ($college['id'] ?? ''))) {
+            $requestPayload = json_decode((string) ($request['payload'] ?? ''), true);
+            if (is_array($requestPayload)) {
+                $responseText = $curlError !== '' ? $curlError : (is_string($response) ? $response : '');
+                $success = $response !== false && $curlError === '' && $httpCode >= 200 && $httpCode < 300;
+                \pcu_append_response_debug_log($requestPayload, $httpCode, $responseText, $success);
+            }
+        }
+
         if ($response === false || $curlError !== '') {
             return [
                 'success' => false,
@@ -1094,6 +1103,10 @@ final class LeadMappingService
         $payload = $this->collegeLeadPayload($lead);
         $url = (string) ($college['api_endpoint'] ?? '');
         $headers = ['Content-Type: application/json'];
+
+        if (\is_pcu_college_id($collegeId)) {
+            $payload = \pcu_build_lead_payload($lead);
+        }
 
         switch ($collegeId) {
             case 'IBI':
